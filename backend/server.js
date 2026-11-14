@@ -26,23 +26,24 @@ app.set('io', io);
 // Setup socket listeners
 setupSockets(io);
 
-// Start server after connecting to database
+// Start server after attempting database connection
 const startServer = async () => {
   try {
     await connectDB();
     initOrderProgression(io);
-    server.listen(PORT, () => {
-      console.log(`=======================================================`);
-      console.log(`🚀 FOODSWIFT Backend Server running on port ${PORT}`);
-      console.log(`📍 Serving Salem, Tamil Nadu, India`);
-      console.log(`🌐 Base URL: http://localhost:${PORT}/api/v1`);
-      console.log(`⚡ Socket.IO active for real-time order tracking`);
-      console.log(`=======================================================`);
-    });
   } catch (error) {
-    console.error('Failed to start server:', error);
-    process.exit(1);
+    console.warn(`[Server] Warning: MongoDB connection unavailable (${error.message}).`);
+    console.warn(`[Server] Server is starting anyway so Vite frontend can proxy requests without ECONNREFUSED.`);
   }
+
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`=======================================================`);
+    console.log(`🚀 FOODSWIFT Backend Server running on port ${PORT}`);
+    console.log(`📍 Serving Salem, Tamil Nadu, India`);
+    console.log(`🌐 Base URL: http://localhost:${PORT}/api/v1`);
+    console.log(`⚡ Socket.IO active for real-time order tracking`);
+    console.log(`=======================================================`);
+  });
 };
 
 startServer();
