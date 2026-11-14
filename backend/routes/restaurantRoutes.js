@@ -1,28 +1,26 @@
-import express from 'express';
-import {
+const express = require('express');
+const router = express.Router();
+const {
   getRestaurants,
   getRestaurantById,
-  createRestaurant,
   getRestaurantMenu,
-  addFoodItem,
-  updateFoodItem,
-  deleteFoodItem,
-  addReview,
-  getReviews,
-  getAllFoodItems,
-} from '../controllers/restaurantController.js';
-import { protect, authorize } from '../middleware/authMiddleware.js';
+  getNearbyRestaurants,
+  createRestaurant,
+  updateRestaurant,
+  toggleStatus,
+  deleteRestaurant,
+} = require('../controllers/restaurantController');
+const { protect, restrictTo } = require('../middleware/auth');
 
-const router = express.Router();
+router.get('/', getRestaurants);
+router.get('/nearby', getNearbyRestaurants);
+router.get('/:id', getRestaurantById);
+router.get('/:id/menu', getRestaurantMenu);
 
-// Public routes
-router.route('/').get(getRestaurants).post(protect, authorize('admin'), createRestaurant);
-router.route('/menu/items').get(getAllFoodItems);
-router.route('/:id').get(getRestaurantById);
-router.route('/:id/menu').get(getRestaurantMenu).post(protect, authorize('admin'), addFoodItem);
-router.route('/menu/:foodId').put(protect, authorize('admin'), updateFoodItem).delete(protect, authorize('admin'), deleteFoodItem);
+// Protected routes
+router.post('/', protect, restrictTo('admin', 'restaurant'), createRestaurant);
+router.patch('/:id', protect, restrictTo('admin', 'restaurant'), updateRestaurant);
+router.patch('/:id/toggle-status', protect, restrictTo('admin', 'restaurant'), toggleStatus);
+router.delete('/:id', protect, restrictTo('admin'), deleteRestaurant);
 
-// Review routes
-router.route('/:id/reviews').get(getReviews).post(protect, authorize('customer'), addReview);
-
-export default router;
+module.exports = router;

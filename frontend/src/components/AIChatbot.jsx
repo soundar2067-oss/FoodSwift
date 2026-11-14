@@ -1,280 +1,423 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  Bot,
+  X,
+  Send,
+  Sparkles,
+  ShoppingBag,
+  ExternalLink,
+  Tag,
+  Clock,
+  RotateCcw,
+  Plus,
+  Minimize2,
+  CheckCircle2,
+  UtensilsCrossed,
+} from 'lucide-react';
+import api from '../services/api';
+import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
-import { MessageSquare, X, Send, Bot, Sparkles, ShoppingCart } from 'lucide-react';
 
-const AIChatbot = ({ setActivePage, setSelectedRestaurant }) => {
+export default function AIChatBot() {
+  const navigate = useNavigate();
+  const { addItem, setCartDrawerOpen, applyCoupon } = useCart();
+  const { user } = useAuth();
+
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState([
-    { sender: 'bot', text: "Hello! Welcome to FoodSwift's AI Assistant. How can I help you satisfy your cravings today?", time: new Date() },
+    {
+      id: 'welcome_1',
+      sender: 'bot',
+      text: "Vanakkam! 🙏 I'm **SwiftBot**, your Salem AI Food Concierge. Ask me for recommendations, cravings, iconic Salem specialties like Thattuvadai Sets, or track your orders!",
+      quickReplies: [
+        'Top Biryani in Salem',
+        'Salem Thattuvadai Sets',
+        'Pure Veg in Fairlands',
+        'Show Active Coupons',
+        'Where is my order?',
+      ],
+    },
   ]);
   const [inputText, setInputText] = useState('');
   const [isTyping, setIsTyping] = useState(false);
-  const { user, apiUrl } = useAuth();
-  const chatEndRef = useRef(null);
+  const messagesEndRef = useRef(null);
+
+  // Auto scroll to bottom
+  const scrollToBottom = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  };
 
   useEffect(() => {
-    if (chatEndRef.current) {
-      chatEndRef.current.scrollIntoView({ behavior: 'smooth' });
+    const handleOpenChat = () => setIsOpen(true);
+    window.addEventListener('open-ai-chat', handleOpenChat);
+    return () => window.removeEventListener('open-ai-chat', handleOpenChat);
+  }, []);
+
+  useEffect(() => {
+    if (isOpen) {
+      scrollToBottom();
     }
-  }, [messages, isTyping]);
+  }, [messages, isOpen, isTyping]);
 
-  const handleSend = async (e) => {
-    e.preventDefault();
-    if (!inputText.trim()) return;
+  const handleSendMessage = async (textToSend) => {
+    const message = textToSend || inputText;
+    if (!message || message.trim() === '') return;
 
-    const userMsg = { sender: 'user', text: inputText, time: new Date() };
-    setMessages((prev) => [...prev, userMsg]);
+    const userMessage = {
+      id: 'user_' + Date.now(),
+      sender: 'user',
+      text: message,
+    };
+
+    setMessages((prev) => [...prev, userMessage]);
     setInputText('');
     setIsTyping(true);
 
-    // Simulate AI response delay
-    setTimeout(() => {
-      let reply = "";
-      const text = userMsg.text.toLowerCase();
-      const userName = user ? user.name.split(' ')[0] : 'Guest';
-
-      if (!user) {
-        reply = "I noticed you aren't signed in yet. Please register or log in first so I can access our premium restaurant menus and check orders for you!";
-      } else {
-        if (text.includes('hello') || text.includes('hi') || text.includes('hey')) {
-          reply = `Hello, ${userName}! Glad to chat with you. I can recommend some tasty cuisines (Indian, Italian, Chinese), check your active orders, or share special discount coupons. What are you in the mood for?`;
-        } else if (text.includes('order') || text.includes('status') || text.includes('track')) {
-          reply = `Sure thing, ${userName}! You can check your full order history in the 'My Orders' tab in the navbar. Currently, our delivery partners are fast-tracking all orders to arrive within 30 minutes!`;
-        } else if (text.includes('coupon') || text.includes('offer') || text.includes('discount') || text.includes('code')) {
-          reply = "You're in luck! Use code 'SWIFT50' at checkout to get a massive 50% discount (up to $15 or ₹1200) on your order today!";
-        } else if (text.includes('indian') || text.includes('curry') || text.includes('naan') || text.includes('paneer') || text.includes('chicken')) {
-          reply = `Mmm, Indian food is an excellent choice! I highly recommend the Butter Naan paired with Butter Chicken or Paneer Butter Masala from 'Royal Taj' or 'Spice Route'. You can click 'Indian' cuisine on the homepage to explore!`;
-        } else if (text.includes('pizza') || text.includes('italian') || text.includes('pasta')) {
-          reply = `Italian cravings! Check out 'Pizza Planet' for a Veggie Pizza Supreme or 'Pasta Palace' for Penne Alfredo. Just head over to our 'Italian' cuisine page on the home filters!`;
-        } else if (text.includes('burger') || text.includes('fries') || text.includes('american')) {
-          reply = `Burger time! You can grab a Double Bacon Cheeseburger and Loaded Waffle Fries from 'Burger Bite' or 'Slider Station'. They are delicious and cook fresh!`;
-        } else if (text.includes('chinese') || text.includes('noodle') || text.includes('momo') || text.includes('rice')) {
-          reply = `Chinese cravings are best satisfied at 'Wok & Roll' or 'Golden Dragon'. Try the Hakka Noodles or Signature Kung Pao Chicken!`;
-        } else if (text.includes('price') || text.includes('currency') || text.includes('dollar') || text.includes('rupee')) {
-          reply = "We support both Indian Rupees (₹) and US Dollars ($)! You can switch your preferred currency in the top bar above the navbar anytime.";
-        } else if (text.includes('recommend') || text.includes('best') || text.includes('food')) {
-          reply = `Hey ${userName}, our top-selling dishes are: Pizza Supreme, Loaded Waffle Fries, Hakka Noodles, and Paneer Tikka. Tell me what type of food you like (spicy, sweet, healthy) and I'll narrow it down!`;
-        } else if (text.includes('thank')) {
-          reply = "You're very welcome! Enjoy your meal, and feel free to ask me anything else.";
-        } else {
-          reply = `I'm on it, ${userName}! I searched our menu of 2,400 items. Let me know if you want to order Indian curries, Pizzas, Burgers, or Sushi. I can also help you checkout or suggest coupons!`;
-        }
+    try {
+      const res = await api.post('/ai/chat', { message });
+      if (res.data.success) {
+        const botMessage = {
+          id: 'bot_' + Date.now(),
+          sender: 'bot',
+          text: res.data.message,
+          recommendedFoods: res.data.recommendedFoods || [],
+          recommendedRestaurants: res.data.recommendedRestaurants || [],
+          orderInfo: res.data.orderInfo,
+          coupons: res.data.coupons || [],
+          quickReplies: res.data.quickReplies || [],
+        };
+        setMessages((prev) => [...prev, botMessage]);
       }
-
-      setMessages((prev) => [...prev, { sender: 'bot', text: reply, time: new Date() }]);
+    } catch (err) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: 'bot_err_' + Date.now(),
+          sender: 'bot',
+          text: "I'm having a brief connection hiccup. Please ask me again or browse Salem's 200+ restaurants directly!",
+        },
+      ]);
+    } finally {
       setIsTyping(false);
-    }, 1200);
+    }
+  };
+
+  const handleAddFoodFromChat = async (food) => {
+    await addItem({
+      foodItem: food,
+      quantity: 1,
+    });
+    setCartDrawerOpen(true);
+  };
+
+  const handleApplyCouponFromChat = async (code) => {
+    const res = await applyCoupon(code);
+    if (res?.success) {
+      alert(`Coupon ${code} applied successfully!`);
+      setCartDrawerOpen(true);
+    } else {
+      alert(res?.message || 'Could not apply coupon');
+    }
   };
 
   return (
     <>
-      {/* Floating Button */}
-      <button
-        onClick={() => setIsOpen(!isOpen)}
-        style={{
-          position: 'fixed',
-          bottom: '24px',
-          right: '24px',
-          width: '60px',
-          height: '60px',
-          borderRadius: '50%',
-          background: 'linear-gradient(135deg, var(--primary) 0%, #ff8c5a 100%)',
-          color: 'white',
-          border: 'none',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          boxShadow: '0 8px 24px rgba(255, 110, 48, 0.4)',
-          cursor: 'pointer',
-          zIndex: 999,
-          transition: 'transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275)',
-        }}
-        className="btn-chat-trigger"
-        title="Chat with AI Assistant"
-      >
-        {isOpen ? <X size={24} /> : <MessageSquare size={24} />}
-        {!isOpen && (
-          <span style={{
-            position: 'absolute',
-            top: '-2px',
-            right: '-2px',
-            background: 'var(--secondary)',
-            width: '12px',
-            height: '12px',
-            borderRadius: '50%',
-            border: '2px solid white',
-            animation: 'pulse-live 2s infinite'
-          }}></span>
-        )}
-      </button>
-
-      {/* Chat Window */}
-      {isOpen && (
-        <div
-          className="glass-panel"
-          style={{
-            position: 'fixed',
-            bottom: '96px',
-            right: '24px',
-            width: '380px',
-            height: '500px',
-            borderRadius: 'var(--radius-lg)',
-            display: 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden',
-            zIndex: 999,
-            border: '1px solid var(--border-color)',
-            boxShadow: '0 20px 50px rgba(0,0,0,0.4)',
-            maxWidth: 'calc(100vw - 48px)',
-          }}
-        >
-          {/* Header */}
-          <div
-            style={{
-              padding: '16px 20px',
-              background: 'linear-gradient(135deg, rgba(255, 110, 48, 0.15) 0%, rgba(22, 26, 36, 0.8) 100%)',
-              borderBottom: '1px solid var(--border-color)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-            }}
+      {/* Floating Widget Trigger Button */}
+      {!isOpen && (
+        <div className="fixed bottom-20 md:bottom-6 right-6 z-40">
+          <button
+            onClick={() => setIsOpen(true)}
+            className="group relative flex items-center space-x-2.5 bg-gradient-to-r from-orange-500 via-brand-600 to-amber-600 hover:from-brand-600 hover:to-orange-600 text-white p-3.5 sm:px-4 sm:py-3 rounded-full shadow-2xl hover:shadow-brand-500/50 hover:scale-105 transition-all duration-300 cursor-pointer border-2 border-white/40"
+            title="Chat with SwiftBot AI Assistant"
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <div style={{ background: 'var(--primary)', padding: '6px', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Bot size={20} color="white" />
+            <div className="relative">
+              <Bot className="w-6 h-6 animate-bounce" />
+              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-emerald-400 border-2 border-brand-600 rounded-full" />
+            </div>
+            <div className="hidden sm:flex flex-col text-left">
+              <span className="font-extrabold text-xs tracking-tight leading-none">SwiftBot AI</span>
+              <span className="text-[10px] text-orange-100 font-semibold mt-0.5">Salem Food Guide</span>
+            </div>
+            <Sparkles className="w-4 h-4 text-amber-300 hidden sm:inline" />
+          </button>
+        </div>
+      )}
+
+      {/* Main Chat Drawer Window */}
+      {isOpen && (
+        <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[420px] h-[580px] max-h-[85vh] bg-white rounded-3xl shadow-2xl border border-slate-200/80 flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-200">
+          {/* Header */}
+          <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white p-4 flex items-center justify-between border-b border-slate-700">
+            <div className="flex items-center space-x-3">
+              <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-brand-500 to-orange-400 flex items-center justify-center text-white shadow-md relative">
+                <Bot className="w-5 h-5" />
+                <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-emerald-500 border-2 border-slate-900 rounded-full" />
               </div>
               <div>
-                <h4 style={{ fontSize: '0.95rem', fontWeight: 700, margin: 0, display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  FoodSwift Bot <Sparkles size={12} color="var(--accent)" />
-                </h4>
-                <span style={{ fontSize: '0.7rem', color: 'var(--secondary)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <span className="pulse-badge"></span> Online & Active
-                </span>
-              </div>
-            </div>
-            <button
-              onClick={() => setIsOpen(false)}
-              style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}
-            >
-              <X size={18} />
-            </button>
-          </div>
-
-          {/* Messages Area */}
-          <div
-            style={{
-              flex: 1,
-              padding: '20px',
-              overflowY: 'auto',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '12px',
-              backgroundColor: 'rgba(11, 12, 14, 0.4)',
-            }}
-          >
-            {messages.map((msg, index) => (
-              <div
-                key={index}
-                style={{
-                  display: 'flex',
-                  justifyContent: msg.sender === 'user' ? 'flex-end' : 'flex-start',
-                }}
-              >
-                <div
-                  style={{
-                    maxWidth: '80%',
-                    padding: '10px 14px',
-                    borderRadius: msg.sender === 'user' ? '14px 14px 2px 14px' : '14px 14px 14px 2px',
-                    background: msg.sender === 'user' ? 'var(--primary)' : 'rgba(255, 255, 255, 0.05)',
-                    border: msg.sender === 'user' ? 'none' : '1px solid var(--border-color)',
-                    color: msg.sender === 'user' ? 'white' : 'var(--text-primary)',
-                    fontSize: '0.85rem',
-                    lineHeight: 1.4,
-                  }}
-                >
-                  <p style={{ margin: 0 }}>{msg.text}</p>
-                  <span
-                    style={{
-                      display: 'block',
-                      textAlign: 'right',
-                      fontSize: '0.65rem',
-                      color: msg.sender === 'user' ? 'rgba(255, 255, 255, 0.7)' : 'var(--text-muted)',
-                      marginTop: '4px',
-                    }}
-                  >
-                    {new Date(msg.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                <div className="flex items-center space-x-1.5">
+                  <h3 className="font-extrabold text-sm tracking-tight">SwiftBot AI</h3>
+                  <span className="text-[9px] font-bold uppercase tracking-wider bg-brand-500/30 text-brand-300 px-1.5 py-0.5 rounded">
+                    Salem 24/7
                   </span>
                 </div>
+                <p className="text-[11px] text-slate-300">Your Personal Food Assistant</p>
               </div>
-            ))}
-            {isTyping && (
-              <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
-                <div
-                  style={{
-                    padding: '12px 16px',
-                    borderRadius: '14px 14px 14px 2px',
-                    background: 'rgba(255, 255, 255, 0.05)',
-                    border: '1px solid var(--border-color)',
-                    display: 'flex',
-                    gap: '4px',
-                    alignItems: 'center',
-                  }}
-                >
-                  <span className="dot-typing"></span>
-                  <span className="dot-typing"></span>
-                  <span className="dot-typing"></span>
-                </div>
-              </div>
-            )}
-            <div ref={chatEndRef} />
+            </div>
+
+            <div className="flex items-center space-x-1">
+              <button
+                onClick={() =>
+                  setMessages([
+                    {
+                      id: 'welcome_1',
+                      sender: 'bot',
+                      text: "Vanakkam! 🙏 I'm **SwiftBot**, your Salem AI Food Concierge. Ask me for recommendations, cravings, iconic Salem specialties like Thattuvadai Sets, or track your orders!",
+                      quickReplies: [
+                        'Top Biryani in Salem',
+                        'Salem Thattuvadai Sets',
+                        'Pure Veg in Fairlands',
+                        'Show Active Coupons',
+                      ],
+                    },
+                  ])
+                }
+                className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+                title="Reset Chat"
+              >
+                <RotateCcw className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => setIsOpen(false)}
+                className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
           </div>
 
-          {/* Input Area */}
+          {/* Messages Feed */}
+          <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50/60 text-xs">
+            {messages.map((msg) => (
+              <div
+                key={msg.id}
+                className={`flex flex-col ${msg.sender === 'user' ? 'items-end' : 'items-start'}`}
+              >
+                {/* Message Bubble */}
+                <div
+                  className={`p-3.5 rounded-2xl max-w-[85%] leading-relaxed ${
+                    msg.sender === 'user'
+                      ? 'bg-slate-900 text-white rounded-br-xs shadow-xs font-medium'
+                      : 'bg-white text-slate-800 border border-slate-200/80 rounded-bl-xs shadow-xs'
+                  }`}
+                >
+                  <p className="whitespace-pre-wrap">{msg.text.replace(/\*\*(.*?)\*\*/g, '$1')}</p>
+                </div>
+
+                {/* Embedded Active Order Card */}
+                {msg.orderInfo && (
+                  <div className="mt-2 w-full bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold text-brand-600 bg-orange-50 px-2 py-0.5 rounded">
+                        {msg.orderInfo.orderNumber}
+                      </span>
+                      <span className="text-[10px] font-bold uppercase text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
+                        {msg.orderInfo.orderStatus.replace(/_/g, ' ')}
+                      </span>
+                    </div>
+                    <div className="text-xs font-semibold text-slate-800">
+                      Bill Total: ₹{msg.orderInfo.totalAmount}
+                    </div>
+                    <button
+                      onClick={() => {
+                        setIsOpen(false);
+                        navigate(`/orders/${msg.orderInfo._id}/tracking`);
+                      }}
+                      className="w-full bg-brand-600 hover:bg-brand-700 text-white font-bold py-1.5 rounded-xl text-[11px] shadow-xs cursor-pointer flex items-center justify-center space-x-1"
+                    >
+                      <span>Open Live Salem Map Tracking</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </button>
+                  </div>
+                )}
+
+                {/* Embedded Food Dishes with 1-Click Add to Cart */}
+                {msg.recommendedFoods && msg.recommendedFoods.length > 0 && (
+                  <div className="mt-2 w-full space-y-2">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Recommended Dishes (1-Click Add):
+                    </div>
+                    <div className="grid grid-cols-1 gap-2">
+                      {msg.recommendedFoods.map((food) => (
+                        <div
+                          key={food._id}
+                          className="bg-white p-2.5 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between gap-2 hover:border-brand-300 transition-colors"
+                        >
+                          <div className="flex items-center space-x-2.5 truncate flex-1">
+                            <img
+                              src={
+                                food.imageUrl ||
+                                (food.isVeg
+                                  ? 'https://images.unsplash.com/photo-1668236543090-82eba5ee5976?w=100'
+                                  : 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?w=100')
+                              }
+                              alt={food.name}
+                              className="w-11 h-11 rounded-xl object-cover flex-shrink-0"
+                            />
+                            <div className="truncate">
+                              <div className="flex items-center space-x-1">
+                                <span
+                                  className={`w-2 h-2 rounded-full ${
+                                    food.isVeg ? 'bg-emerald-600' : 'bg-rose-700'
+                                  }`}
+                                />
+                                <span className="font-bold text-slate-900 text-xs truncate">
+                                  {food.name}
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-slate-500 font-medium">
+                                ₹{food.price} • {food.restaurant?.name || 'Salem Spot'}
+                              </div>
+                            </div>
+                          </div>
+
+                          <button
+                            onClick={() => handleAddFoodFromChat(food)}
+                            className="bg-brand-50 hover:bg-brand-600 text-brand-600 hover:text-white border border-brand-200 font-extrabold text-[10px] uppercase px-3 py-1.5 rounded-xl transition-all cursor-pointer flex items-center space-x-0.5 flex-shrink-0"
+                          >
+                            <Plus className="w-3 h-3" />
+                            <span>ADD</span>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Embedded Salem Restaurants */}
+                {msg.recommendedRestaurants && msg.recommendedRestaurants.length > 0 && (
+                  <div className="mt-2 w-full space-y-2">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Top Salem Restaurants:
+                    </div>
+                    <div className="grid grid-cols-1 gap-2">
+                      {msg.recommendedRestaurants.map((r) => (
+                        <div
+                          key={r._id}
+                          onClick={() => {
+                            setIsOpen(false);
+                            navigate(`/restaurant/${r.slug || r._id}`);
+                          }}
+                          className="bg-white p-2.5 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between gap-2 hover:border-brand-500 cursor-pointer transition-colors"
+                        >
+                          <div className="flex items-center space-x-2.5 truncate">
+                            <img
+                              src={r.bannerUrl || 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=100'}
+                              alt={r.name}
+                              className="w-10 h-10 rounded-xl object-cover flex-shrink-0"
+                            />
+                            <div className="truncate">
+                              <div className="font-bold text-slate-900 text-xs truncate">
+                                {r.name}
+                              </div>
+                              <div className="text-[10px] text-slate-400">
+                                {r.locality}, Salem • {r.rating} ★
+                              </div>
+                            </div>
+                          </div>
+                          <span className="text-[10px] font-bold text-brand-600 flex items-center space-x-1 flex-shrink-0">
+                            <span>Menu</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Embedded Active Promo Coupons */}
+                {msg.coupons && msg.coupons.length > 0 && (
+                  <div className="mt-2 w-full grid grid-cols-1 gap-1.5">
+                    {msg.coupons.map((c) => (
+                      <div
+                        key={c._id}
+                        className="bg-orange-50 border border-orange-200 p-2.5 rounded-xl flex items-center justify-between"
+                      >
+                        <div>
+                          <span className="font-extrabold text-brand-700 text-xs block">
+                            {c.code}
+                          </span>
+                          <span className="text-[10px] text-slate-600">{c.title}</span>
+                        </div>
+                        <button
+                          onClick={() => handleApplyCouponFromChat(c.code)}
+                          className="bg-brand-600 text-white font-bold text-[10px] uppercase px-2.5 py-1 rounded-lg cursor-pointer"
+                        >
+                          Apply
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Quick Reply Pills */}
+                {msg.quickReplies && msg.quickReplies.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 mt-2.5">
+                    {msg.quickReplies.map((reply) => (
+                      <button
+                        key={reply}
+                        onClick={() => handleSendMessage(reply)}
+                        className="bg-white hover:bg-orange-50 text-slate-700 hover:text-brand-600 border border-slate-200 hover:border-brand-300 font-semibold text-[10px] px-2.5 py-1 rounded-full shadow-2xs transition-colors cursor-pointer"
+                      >
+                        {reply}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+
+            {isTyping && (
+              <div className="flex items-center space-x-1.5 bg-white border border-slate-200 p-3 rounded-2xl w-24">
+                <span className="w-1.5 h-1.5 bg-brand-500 rounded-full animate-bounce" />
+                <span
+                  className="w-1.5 h-1.5 bg-brand-500 rounded-full animate-bounce"
+                  style={{ animationDelay: '0.2s' }}
+                />
+                <span
+                  className="w-1.5 h-1.5 bg-brand-500 rounded-full animate-bounce"
+                  style={{ animationDelay: '0.4s' }}
+                />
+              </div>
+            )}
+            <div ref={messagesEndRef} />
+          </div>
+
+          {/* Input Footer */}
           <form
-            onSubmit={handleSend}
-            style={{
-              padding: '12px',
-              borderTop: '1px solid var(--border-color)',
-              background: 'var(--bg-dark)',
-              display: 'flex',
-              gap: '8px',
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSendMessage();
             }}
+            className="p-3 bg-white border-t border-slate-200 flex items-center space-x-2"
           >
             <input
               type="text"
-              placeholder="Ask for food, coupons, or order status..."
+              placeholder="Ask for dishes, best places, or offers in Salem..."
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
-              style={{
-                flex: 1,
-                background: 'rgba(255,255,255,0.02)',
-                border: '1px solid var(--border-color)',
-                borderRadius: '10px',
-                padding: '8px 12px',
-                color: 'var(--text-primary)',
-                fontSize: '0.85rem',
-              }}
+              className="flex-1 bg-slate-50 text-xs pl-3.5 pr-2 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-brand-500"
             />
             <button
               type="submit"
-              className="btn btn-primary"
-              style={{
-                width: '36px',
-                height: '36px',
-                padding: 0,
-                borderRadius: '10px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
+              disabled={!inputText.trim()}
+              className="bg-brand-600 hover:bg-brand-700 disabled:opacity-40 text-white p-2.5 rounded-xl shadow-xs transition-colors cursor-pointer flex-shrink-0"
             >
-              <Send size={16} />
+              <Send className="w-4 h-4" />
             </button>
           </form>
         </div>
       )}
     </>
   );
-};
-
-export default AIChatbot;
+}

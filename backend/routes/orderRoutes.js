@@ -1,43 +1,24 @@
-import express from 'express';
-import {
-  createOrder,
-  getOrderById,
-  getMyOrders,
-  getRestaurantOrders,
-  updateOrderStatus,
-  getAvailableOrders,
-  getDeliveryTasks,
-  claimOrder,
-  updateDeliveryStatus,
-} from '../controllers/orderController.js';
-import { protect, authorize } from '../middleware/authMiddleware.js';
-
+const express = require('express');
 const router = express.Router();
+const {
+  createOrder,
+  getMyOrders,
+  getOrderById,
+  cancelOrder,
+  updateOrderStatus,
+  advanceOrderStep,
+  updateProgressionConfig,
+} = require('../controllers/orderController');
+const { protect, restrictTo } = require('../middleware/auth');
 
-// General / Customer routes
-router.route('/')
-  .post(protect, authorize('customer'), createOrder);
-router.route('/myorders')
-  .get(protect, authorize('customer'), getMyOrders);
+router.use(protect);
 
-// Admin restaurant orders
-router.route('/restaurant')
-  .get(protect, authorize('admin'), getRestaurantOrders);
-router.route('/:id/status')
-  .put(protect, authorize('admin'), updateOrderStatus);
+router.post('/', createOrder);
+router.get('/my-orders', getMyOrders);
+router.get('/:id', getOrderById);
+router.patch('/:id/cancel', cancelOrder);
+router.patch('/:id/status', restrictTo('admin', 'restaurant', 'delivery'), updateOrderStatus);
+router.post('/:id/advance-step', advanceOrderStep);
+router.patch('/:id/progression-config', updateProgressionConfig);
 
-// Delivery routes
-router.route('/delivery/available')
-  .get(protect, authorize('delivery'), getAvailableOrders);
-router.route('/delivery/my-tasks')
-  .get(protect, authorize('delivery'), getDeliveryTasks);
-router.route('/:id/claim')
-  .put(protect, authorize('delivery'), claimOrder);
-router.route('/:id/deliverystatus')
-  .put(protect, authorize('delivery'), updateDeliveryStatus);
-
-// Single order details
-router.route('/:id')
-  .get(protect, getOrderById);
-
-export default router;
+module.exports = router;

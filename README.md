@@ -16,101 +16,56 @@ Every button, form, filter, cart workflow, checkout option, live Leaflet map tra
 
 ```text
 foodswift/
-├── client/                         # React Frontend (Vite + Tailwind CSS)
+├── frontend/                       # React Frontend (Vite + Tailwind CSS)
 │   ├── public/                     # Static assets
 │   ├── src/
 │   │   ├── components/             # Reusable UI components
-│   │   │   ├── Navbar.jsx          # Salem location selector, search, cart, auth
-│   │   │   ├── Footer.jsx          # Salem coverage, policy & links
+│   │   │   ├── Navbar.jsx          # Location selector, search, cart, auth
+│   │   │   ├── Footer.jsx          # Coverage, policy & links
 │   │   │   ├── MobileBottomNav.jsx # Mobile navigation bar
+│   │   │   ├── FloatingCartBar.jsx # Instant "View Cart / Checkout" floating bar
 │   │   │   ├── RestaurantCard.jsx  # Restaurant card with offers, ratings, ETA
 │   │   │   ├── FoodItemCard.jsx    # Dish card with portion customizer & +/- stepper
 │   │   │   ├── CartDrawer.jsx      # Slide-over cart drawer with price breakdown
-│   │   │   ├── LocationModal.jsx   # Salem neighborhood picker
+│   │   │   ├── LocationModal.jsx   # Neighborhood picker
 │   │   │   ├── AuthModal.jsx       # Login, register & 1-click demo accounts
-│   │   │   ├── ConflictModal.jsx   # Single-restaurant cart conflict handler
-│   │   │   └── RatingModal.jsx     # Star rating & review submission
+│   │   │   └── ConflictModal.jsx   # Single-restaurant cart conflict handler
 │   │   ├── context/                # Global React Context state
 │   │   │   ├── AuthContext.jsx     # Session & user roles
-│   │   │   ├── LocationContext.jsx # Salem locality management
-│   │   │   └── CartContext.jsx     # Cart state & server sync
+│   │   │   ├── LocationContext.jsx # Locality management
+│   │   │   └── CartContext.jsx     # Cart state & instant sync
 │   │   ├── pages/                  # Application views
-│   │   │   ├── HomePage.jsx        # Landing page with hero & Salem specials
-│   │   │   ├── RestaurantListingPage.jsx # Salem directory with filters & sort
+│   │   │   ├── HomePage.jsx        # Landing page with trending foods
+│   │   │   ├── RestaurantListingPage.jsx # Restaurant directory with filters & sort
 │   │   │   ├── RestaurantDetailsPage.jsx # Restaurant menu & category tabs
 │   │   │   ├── FoodSearchPage.jsx  # Live search with debounced suggestions
-│   │   │   ├── CheckoutPage.jsx    # Address picker, instructions, COD & Razorpay
-│   │   │   ├── OrderTrackingPage.jsx # Leaflet Salem map & Socket.IO timeline
+│   │   │   ├── FoodsPage.jsx       # Explore 12+ categories & filter by veg/non-veg
+│   │   │   ├── CheckoutPage.jsx    # Cart summary, address picker & payment
+│   │   │   ├── OrderTrackingPage.jsx # Live map tracking & timeline
 │   │   │   ├── UserAccountPage.jsx # Order history, saved addresses, profile
 │   │   │   ├── RestaurantDashboard.jsx # Partner kitchen portal & inventory
-│   │   │   ├── DeliveryDashboard.jsx   # Rider online toggle, pickup & COD collection
-│   │   │   └── AdminDashboard.jsx  # Governance metrics, restaurant moderation & coupons
+│   │   │   ├── DeliveryDashboard.jsx   # Rider online toggle & delivery tracking
+│   │   │   └── AdminDashboard.jsx  # Platform metrics, restaurants & coupons
 │   │   ├── services/
-│   │   │   └── api.js              # Axios instance with JWT interceptors
-│   │   ├── App.jsx                 # Client routes
-│   │   ├── main.jsx                # React DOM render entry
-│   │   └── index.css               # Tailwind directives & map styles
-│   ├── index.html
-│   ├── vite.config.js
-│   ├── tailwind.config.js
-│   ├── postcss.config.js
-│   ├── .env.example
+│   │   │   └── api.js              # Central Axios instance with offline fallback
+│   │   └── App.jsx                 # Frontend routing (/cart, /checkout, etc.)
+│   ├── package.json
+│   └── vite.config.js
+│
+├── backend/                        # Node.js + Express Backend
+│   ├── config/                     # Database & service configs
+│   ├── controllers/                # Request handlers
+│   ├── middleware/                 # JWT auth, error handling
+│   ├── models/                     # Mongoose schemas (User, Restaurant, FoodItem, Order, Cart)
+│   ├── routes/                     # Express REST routes
+│   ├── seeds/                      # Demo catalog data
+│   ├── sockets/                    # Socket.IO live order tracking
+│   ├── app.js                      # Express application setup
+│   ├── server.js                   # Server entry point
+│   ├── .env                        # Environment variables
 │   └── package.json
 │
-├── server/                         # Express.js REST API & Sockets
-│   ├── config/
-│   │   └── db.js                   # Mongoose connection with MongoMemoryServer fallback
-│   ├── controllers/                # Business logic controllers
-│   │   ├── authController.js
-│   │   ├── restaurantController.js
-│   │   ├── foodController.js
-│   │   ├── cartController.js
-│   │   ├── orderController.js
-│   │   ├── paymentController.js
-│   │   ├── couponController.js
-│   │   ├── addressController.js
-│   │   ├── reviewController.js
-│   │   ├── deliveryController.js
-│   │   └── adminController.js
-│   ├── middleware/
-│   │   ├── auth.js                 # JWT verification & role authorization
-│   │   └── errorHandler.js         # Centralized error handler
-│   ├── models/                     # 18 Mongoose Schemas
-│   │   ├── User.js
-│   │   ├── Address.js
-│   │   ├── Restaurant.js
-│   │   ├── RestaurantBranch.js
-│   │   ├── FoodCategory.js
-│   │   ├── FoodItem.js
-│   │   ├── Cart.js
-│   │   ├── Order.js
-│   │   ├── Payment.js
-│   │   ├── Refund.js
-│   │   ├── Coupon.js
-│   │   ├── CouponRedemption.js
-│   │   ├── Review.js
-│   │   ├── DeliveryPartner.js
-│   │   ├── Notification.js
-│   │   ├── SupportTicket.js
-│   │   ├── RestaurantSettlement.js
-│   │   └── AuditLog.js
-│   ├── routes/                     # API routes versioned under /api/v1
-│   ├── sockets/
-│   │   └── orderSocket.js          # Socket.IO live order room broadcaster
-│   ├── utils/
-│   │   ├── jwt.js                  # Token generator & verifier
-│   │   └── orderCalculations.js    # Strict server-side bill recalculation
-│   ├── seeds/
-│   │   └── restaurants.seed.js     # Seeds 210 Salem restaurants & 2,520 dishes
-│   ├── tests/
-│   │   └── api.test.js             # Automated Jest & Supertest integration suite
-│   ├── app.js                      # Express app configuration
-│   ├── server.js                   # HTTP server & Socket.IO listener
-│   ├── .env.example
-│   └── package.json
-│
-├── .gitignore
-├── package.json                    # Root package with concurrent run scripts
+├── package.json                    # Root monorepo scripts
 └── README.md
 ```
 
@@ -128,7 +83,7 @@ Run the root helper command which installs packages for root, backend, and front
 ```bash
 npm run install:all
 ```
-*(Or install manually: `npm install`, `cd server && npm install`, `cd ../client && npm install --legacy-peer-deps`)*
+*(Or install manually: `npm install`, `cd backend && npm install`, `cd ../frontend && npm install`)*
 
 ### Step 3: Populate Database Seed Data
 Run the high-capacity seeder script:

@@ -1,256 +1,251 @@
-import Restaurant from '../models/Restaurant.js';
-import FoodItem from '../models/FoodItem.js';
-import Review from '../models/Review.js';
+const Restaurant = require('../models/Restaurant');
+const FoodItem = require('../models/FoodItem');
 
-// @desc    Get all restaurants
-// @route   GET /api/restaurants
-// @access  Public
-export const getRestaurants = async (req, res, next) => {
+// Get all restaurants with advanced filtering & search
+exports.getRestaurants = async (req, res, next) => {
   try {
-    const { search, cuisine } = req.query;
-    let query = {};
-
-    if (search) {
-      query.name = { $regex: search, $options: 'i' };
-    }
-
-    if (cuisine && cuisine !== 'All') {
-      query.cuisine = { $regex: cuisine, $options: 'i' };
-    }
-
-    const restaurants = await Restaurant.find(query);
-    res.json({ success: true, count: restaurants.length, data: restaurants });
-  } catch (error) {
-    next(error);
-  }
-};
-
-// @desc    Get single restaurant details
-// @route   GET /api/restaurants/:id
-// @access  Public
-export const getRestaurantById = async (req, res, next) => {
-  try {
-    const restaurant = await Restaurant.findById(req.params.id);
-
-    if (!restaurant) {
-      res.status(404);
-      throw new Error('Restaurant not found');
-    }
-
-    res.json({ success: true, data: restaurant });
-  } catch (error) {
-    next(error);
-  }
-};
-
-// @desc    Create a new restaurant
-// @route   POST /api/restaurants
-// @access  Private/Admin
-export const createRestaurant = async (req, res, next) => {
-  try {
-    const { name, description, cuisine, address, image } = req.body;
-
-    const restaurant = await Restaurant.create({
-      name,
-      description,
+    const {
+      search,
       cuisine,
-      address,
-      image,
-      owner: req.user._id,
+      locality,
+      isPureVeg,
+      rating,
+      priceRange,
+      maxDeliveryTime,
+      sortBy,
+      page = 1,
+      limit = 24,
+    } = req.query;
+
+    const query = { isActive: true };
+
+    // Search by name, cuisine, or locality
+    if (search) {
+      query.$or = [
+        { name: { $regex: search, $options: 'i' } },
+        { cuisines: { $regex: search, $options: 'i' } },
+        { locality: { $regex: search, $options: 'i' } },
+      ];
+    }
+
+    if (cuisine) {
+      query.cuisines = { $in: [new RegExp(cuisine, 'i')] };
+    }
+
+    if (locality && locality !== 'All Salem') {
+      query.locality = { $regex: locality, $options: 'i' };
+    }
+
+    if (isPureVeg === 'true') {
+      query.isPureVeg = true;
+    }
+
+    if (rating) {
+      query.rating = { $gte: Number(rating) };
+    }
+
+    if (priceRange) {
+      query.priceRange = priceRange;
+    }
+
+    if (maxDeliveryTime) {
+      query.estimatedDeliveryTime = { $lte: Number(maxDeliveryTime) };
+    }
+
+    // Sorting
+    let sortOptions = { rating: -1, reviewCount: -1 };
+    if (sortBy === 'rating') sortOptions = { rating: -1 };
+    else if (sortBy === 'deliveryTime') sortOptions = { estimatedDeliveryTime: 1 };
+    else if (sortBy === 'costLowToHigh') sortOptions = { minOrderAmount: 1 };
+    else if (sortBy === 'costHighToLow') sortOptions = { minOrderAmount: -1 };
+
+    const skip = (Number(page) - 1) * Number(limit);
+    const total = await Restaurant.countDocuments(query);
+    const restaurants = await Restaurant.find(query)
+      .sort(sortOptions)
+      .skip(skip)
+      .limit(Number(limit));
+
+    res.status(200).json({
+      success: true,
+      total,
+      page: Number(page),
+      pages: Math.ceil(total / Number(limit)),
+      count: restaurants.length,
+      data: restaurants,
     });
-
-    res.status(201).json({ success: true, data: restaurant });
   } catch (error) {
     next(error);
   }
 };
 
-// @desc    Get restaurant menu (food items)
-// @route   GET /api/restaurants/:id/menu
-// @access  Public
-export const getRestaurantMenu = async (req, res, next) => {
+// Get single restaurant by ID or slug
+exports.getRestaurantById = async (req, res, next) => {
   try {
-    const menuItems = await FoodItem.find({ restaurant: req.params.id });
-    res.json({ success: true, count: menuItems.length, data: menuItems });
-  } catch (error) {
-    next(error);
-  }
-};
+    const { id } = req.params;
+    let restaurant;
 
-// @desc    Add food item to menu
-// @route   POST /api/restaurants/:id/menu
-// @access  Private/Admin
-export const addFoodItem = async (req, res, next) => {
-  try {
-    const restaurant = await Restaurant.findById(req.params.id);
+    if (id.match(/^[0-9a-fA-F]{24}$/)) {
+      restaurant = await Restaurant.findById(id).populate('owner', 'name email phone');
+    } else {
+      restaurant = await Restaurant.findOne({ slug: id }).populate('owner', 'name email phone');
+    }
 
     if (!restaurant) {
-      res.status(404);
-      throw new Error('Restaurant not found');
+      return res.status(404).json({ success: false, message: 'Restaurant not found' });
     }
 
-    // Verify ownership
-    if (restaurant.owner.toString() !== req.user._id.toString()) {
-      res.status(403);
-      throw new Error('Not authorized to add food items to this restaurant');
-    }
-
-    const { name, description, price, category, image, isAvailable } = req.body;
-
-    const foodItem = await FoodItem.create({
-      name,
-      description,
-      price,
-      category,
-      image,
-      isAvailable,
-      restaurant: req.params.id,
+    res.status(200).json({
+      success: true,
+      data: restaurant,
     });
-
-    res.status(201).json({ success: true, data: foodItem });
   } catch (error) {
     next(error);
   }
 };
 
-// @desc    Update food item
-// @route   PUT /api/restaurants/menu/:foodId
-// @access  Private/Admin
-export const updateFoodItem = async (req, res, next) => {
+// Get restaurant menu grouped by category
+exports.getRestaurantMenu = async (req, res, next) => {
   try {
-    let foodItem = await FoodItem.findById(req.params.foodId).populate('restaurant');
+    const { id } = req.params;
+    const { vegOnly, search } = req.query;
 
-    if (!foodItem) {
-      res.status(404);
-      throw new Error('Food item not found');
+    let restaurantId = id;
+    if (!restaurantId.match(/^[0-9a-fA-F]{24}$/)) {
+      const foundRest = await Restaurant.findOne({ slug: id });
+      if (!foundRest) {
+        return res.status(404).json({ success: false, message: 'Restaurant not found' });
+      }
+      restaurantId = foundRest._id;
     }
 
-    // Verify ownership
-    if (foodItem.restaurant.owner.toString() !== req.user._id.toString()) {
-      res.status(403);
-      throw new Error('Not authorized to update food items for this restaurant');
+    const filter = { restaurant: restaurantId, isAvailable: true };
+    if (vegOnly === 'true') {
+      filter.isVeg = true;
+    }
+    if (search) {
+      filter.$or = [
+        { name: { $regex: search, $options: 'i' } },
+        { description: { $regex: search, $options: 'i' } },
+        { categoryName: { $regex: search, $options: 'i' } },
+      ];
     }
 
-    foodItem = await FoodItem.findByIdAndUpdate(req.params.foodId, req.body, {
+    const items = await FoodItem.find(filter).sort({ categoryName: 1, isBestseller: -1, name: 1 });
+
+    // Group items by categoryName
+    const categorized = items.reduce((acc, item) => {
+      const cat = item.categoryName || 'Chef Specials';
+      if (!acc[cat]) {
+        acc[cat] = [];
+      }
+      acc[cat].push(item);
+      return acc;
+    }, {});
+
+    res.status(200).json({
+      success: true,
+      count: items.length,
+      data: categorized,
+      rawItems: items,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Get nearby restaurants for Salem localities
+exports.getNearbyRestaurants = async (req, res, next) => {
+  try {
+    const { locality } = req.query;
+    let query = { isActive: true };
+    if (locality && locality !== 'All Salem') {
+      query.locality = { $regex: locality, $options: 'i' };
+    }
+
+    const restaurants = await Restaurant.find(query).sort({ rating: -1 }).limit(12);
+
+    res.status(200).json({
+      success: true,
+      data: restaurants,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Create restaurant (Admin or Partner)
+exports.createRestaurant = async (req, res, next) => {
+  try {
+    const slug = req.body.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + Math.floor(Math.random() * 1000);
+    const restaurant = await Restaurant.create({
+      ...req.body,
+      slug,
+      owner: req.user ? req.user._id : undefined,
+    });
+
+    res.status(201).json({
+      success: true,
+      data: restaurant,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Update restaurant
+exports.updateRestaurant = async (req, res, next) => {
+  try {
+    const restaurant = await Restaurant.findByIdAndUpdate(req.params.id, req.body, {
       new: true,
       runValidators: true,
     });
 
-    res.json({ success: true, data: foodItem });
-  } catch (error) {
-    next(error);
-  }
-};
-
-// @desc    Delete food item
-// @route   DELETE /api/restaurants/menu/:foodId
-// @access  Private/Admin
-export const deleteFoodItem = async (req, res, next) => {
-  try {
-    const foodItem = await FoodItem.findById(req.params.foodId).populate('restaurant');
-
-    if (!foodItem) {
-      res.status(404);
-      throw new Error('Food item not found');
-    }
-
-    // Verify ownership
-    if (foodItem.restaurant.owner.toString() !== req.user._id.toString()) {
-      res.status(403);
-      throw new Error('Not authorized to delete food items for this restaurant');
-    }
-
-    await foodItem.deleteOne();
-
-    res.json({ success: true, message: 'Food item deleted successfully' });
-  } catch (error) {
-    next(error);
-  }
-};
-
-// @desc    Add a restaurant review
-// @route   POST /api/restaurants/:id/reviews
-// @access  Private
-export const addReview = async (req, res, next) => {
-  try {
-    const { rating, comment } = req.body;
-    const restaurantId = req.params.id;
-
-    const restaurant = await Restaurant.findById(restaurantId);
-
     if (!restaurant) {
-      res.status(404);
-      throw new Error('Restaurant not found');
+      return res.status(404).json({ success: false, message: 'Restaurant not found' });
     }
 
-    // Check if review already exists
-    const reviewExists = await Review.findOne({
-      restaurant: restaurantId,
-      user: req.user._id,
+    res.status(200).json({
+      success: true,
+      data: restaurant,
     });
+  } catch (error) {
+    next(error);
+  }
+};
 
-    if (reviewExists) {
-      res.status(400);
-      throw new Error('You have already reviewed this restaurant');
+// Toggle restaurant open/closed
+exports.toggleStatus = async (req, res, next) => {
+  try {
+    const restaurant = await Restaurant.findById(req.params.id);
+    if (!restaurant) {
+      return res.status(404).json({ success: false, message: 'Restaurant not found' });
     }
 
-    const review = await Review.create({
-      user: req.user._id,
-      restaurant: restaurantId,
-      rating: Number(rating),
-      comment,
-    });
-
-    // Update restaurant average rating
-    const reviews = await Review.find({ restaurant: restaurantId });
-    const avgRating =
-      reviews.reduce((acc, item) => item.rating + acc, 0) / reviews.length;
-
-    restaurant.rating = Number(avgRating.toFixed(1));
+    restaurant.isOpen = !restaurant.isOpen;
     await restaurant.save();
 
-    res.status(201).json({ success: true, data: review });
+    res.status(200).json({
+      success: true,
+      isOpen: restaurant.isOpen,
+      message: `Restaurant is now ${restaurant.isOpen ? 'Open' : 'Closed'}`,
+    });
   } catch (error) {
     next(error);
   }
 };
 
-// @desc    Get restaurant reviews
-// @route   GET /api/restaurants/:id/reviews
-// @access  Public
-export const getReviews = async (req, res, next) => {
+// Delete restaurant
+exports.deleteRestaurant = async (req, res, next) => {
   try {
-    const reviews = await Review.find({ restaurant: req.params.id })
-      .populate('user', 'name')
-      .sort({ createdAt: -1 });
+    await Restaurant.findByIdAndDelete(req.params.id);
+    await FoodItem.deleteMany({ restaurant: req.params.id });
 
-    res.json({ success: true, count: reviews.length, data: reviews });
+    res.status(200).json({
+      success: true,
+      message: 'Restaurant and related menu items deleted successfully',
+    });
   } catch (error) {
     next(error);
   }
 };
-
-// @desc    Get all food items globally (with optional category or search filters)
-// @route   GET /api/restaurants/menu/items
-// @access  Public
-export const getAllFoodItems = async (req, res, next) => {
-  try {
-    const { category, search } = req.query;
-    let query = {};
-
-    if (category) {
-      // Direct string match or regex
-      query.category = { $regex: `^${category}$`, $options: 'i' };
-    }
-
-    if (search) {
-      query.name = { $regex: search, $options: 'i' };
-    }
-
-    const items = await FoodItem.find(query).populate('restaurant');
-    res.json({ success: true, count: items.length, data: items });
-  } catch (error) {
-    next(error);
-  }
-};
-

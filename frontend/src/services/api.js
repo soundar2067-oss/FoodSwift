@@ -191,6 +191,147 @@ api.interceptors.response.use(
         });
       }
 
+      // ── Customer Cart Fallbacks ──────────────────────────────────
+      if (url.includes('/cart')) {
+        let savedCart;
+        try {
+          savedCart = JSON.parse(localStorage.getItem('foodswift_guest_cart') || 'null');
+        } catch (e) {
+          savedCart = null;
+        }
+
+        if (!savedCart) {
+          savedCart = {
+            items: [],
+            restaurant: null,
+            subtotal: 0,
+            deliveryFee: 35,
+            tax: 0,
+            platformFee: 5,
+            discount: 0,
+            tip: 0,
+            finalTotal: 0,
+            coupon: null,
+          };
+        }
+
+        if (url.includes('/cart/items') && method === 'post') {
+          const body = typeof error.config.data === 'string' ? JSON.parse(error.config.data) : error.config.data || {};
+          const food = MOCK_FOODS.find((f) => f._id === body.foodItemId) || {
+            _id: body.foodItemId || 'food_' + Date.now(),
+            name: 'Special Food Item',
+            price: 199,
+            imageUrl: 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?w=500&auto=format&fit=crop&q=80',
+            isVeg: true,
+          };
+
+          const price = food.discountPrice || food.price || 199;
+          const qty = Number(body.quantity) || 1;
+          const portionSize = body.portionSize || 'Standard';
+          const addOns = body.addOns || [];
+          const addOnsTotal = addOns.reduce((acc, a) => acc + (a.price || 0), 0);
+          const finalItemPrice = price + addOnsTotal;
+
+          let items = body.forceClear ? [] : [...(savedCart.items || [])];
+          const existingIdx = items.findIndex((i) => (i.foodItem?._id || i.foodItem) === food._id && i.portionSize === portionSize);
+
+          if (existingIdx > -1) {
+            items[existingIdx].quantity += qty;
+            items[existingIdx].itemTotal = items[existingIdx].price * items[existingIdx].quantity;
+          } else {
+            items.push({
+              _id: 'cart_item_' + Date.now(),
+              foodItem: food._id,
+              name: food.name,
+              price: finalItemPrice,
+              quantity: qty,
+              imageUrl: food.imageUrl,
+              isVeg: food.isVeg,
+              portionSize,
+              addOns,
+              itemTotal: finalItemPrice * qty,
+            });
+          }
+
+          const subtotal = items.reduce((acc, i) => acc + i.itemTotal, 0);
+          const tax = Math.round(subtotal * 0.05);
+          savedCart = {
+            ...savedCart,
+            items,
+            restaurant: food.restaurant || savedCart.restaurant || MOCK_RESTAURANTS[0],
+            subtotal,
+            tax,
+            finalTotal: subtotal + savedCart.deliveryFee + tax + savedCart.platformFee,
+          };
+
+          localStorage.setItem('foodswift_guest_cart', JSON.stringify(savedCart));
+          return Promise.resolve({
+            status: 200,
+            data: { success: true, data: savedCart },
+          });
+        }
+
+        if (url.includes('/cart/items/') && method === 'patch') {
+          const body = typeof error.config.data === 'string' ? JSON.parse(error.config.data) : error.config.data || {};
+          const itemIdMatch = url.match(/\/cart\/items\/([a-zA-Z0-9_-]+)/);
+          const itemId = itemIdMatch ? itemIdMatch[1] : null;
+
+          let items = [...(savedCart.items || [])];
+          const idx = items.findIndex((i) => i._id === itemId || (i.foodItem?._id || i.foodItem) === itemId);
+
+          if (idx > -1) {
+            const newQty = Number(body.quantity);
+            if (newQty <= 0) {
+              items.splice(idx, 1);
+            } else {
+              items[idx].quantity = newQty;
+              items[idx].itemTotal = items[idx].price * newQty;
+            }
+          }
+
+          const subtotal = items.reduce((acc, i) => acc + i.itemTotal, 0);
+          const tax = Math.round(subtotal * 0.05);
+          savedCart = {
+            ...savedCart,
+            items,
+            subtotal,
+            tax,
+            finalTotal: subtotal + savedCart.deliveryFee + tax + savedCart.platformFee,
+          };
+
+          localStorage.setItem('foodswift_guest_cart', JSON.stringify(savedCart));
+          return Promise.resolve({
+            status: 200,
+            data: { success: true, data: savedCart },
+          });
+        }
+
+        if (method === 'delete') {
+          savedCart = {
+            items: [],
+            restaurant: null,
+            subtotal: 0,
+            deliveryFee: 35,
+            tax: 0,
+            platformFee: 5,
+            discount: 0,
+            tip: 0,
+            finalTotal: 0,
+            coupon: null,
+          };
+          localStorage.removeItem('foodswift_guest_cart');
+          return Promise.resolve({
+            status: 200,
+            data: { success: true, data: savedCart },
+          });
+        }
+
+        return Promise.resolve({
+          status: 200,
+          data: { success: true, data: savedCart },
+        });
+      }
+
       if (url.includes('/coupons')) {
         return Promise.resolve({
           status: 200,

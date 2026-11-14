@@ -1,5 +1,4 @@
-import mongoose from 'mongoose';
-import { getModel } from './mockHelper.js';
+const mongoose = require('mongoose');
 
 const reviewSchema = new mongoose.Schema(
   {
@@ -12,25 +11,35 @@ const reviewSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Restaurant',
       required: true,
+      index: true,
+    },
+    order: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Order',
+      sparse: true,
     },
     rating: {
       type: Number,
-      required: [true, 'Please add a rating between 1 and 5'],
+      required: true,
       min: 1,
       max: 5,
     },
     comment: {
       type: String,
-      required: [true, 'Please add a comment'],
+      trim: true,
+      default: '',
+    },
+    images: [String],
+    isVerifiedPurchase: {
+      type: Boolean,
+      default: true,
+    },
+    isApproved: {
+      type: Boolean,
+      default: true,
     },
   },
-  {
-    timestamps: true,
-  }
+  { timestamps: true }
 );
 
-// Prevent user from submitting more than one review per restaurant
-reviewSchema.index({ restaurant: 1, user: 1 }, { unique: true });
-
-const Review = getModel('Review', reviewSchema);
-export default Review;
+module.exports = mongoose.model('Review', reviewSchema);

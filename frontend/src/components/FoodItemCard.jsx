@@ -9,7 +9,7 @@ export default function FoodItemCard({ item, restaurant }) {
   const [modalOpen, setModalOpen] = useState(false);
 
   // Check if item is already in cart
-  const cartItem = cart.items.find((i) => (i.foodItem?._id || i.foodItem) === item._id);
+  const cartItem = (cart?.items || []).find((i) => (i.foodItem?._id || i.foodItem) === item._id);
   const currentQuantity = cartItem ? cartItem.quantity : 0;
 
   const fallbackImage = item.isVeg
