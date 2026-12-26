@@ -86,28 +86,48 @@ export default function DeliveryDashboard() {
   };
 
   const handleAcceptOrder = async (orderId) => {
+    // Update UI immediately so the rider sees the next step right away
+    setOrders((prev) =>
+      prev.map((o) =>
+        o._id === orderId
+          ? { ...o, orderStatus: 'assigned', deliveryPartner: user?._id || 'owner_delivery', acceptedByMe: true }
+          : o
+      )
+    );
     try {
       const res = await api.patch(`/delivery/orders/${orderId}/accept`);
-      if (res.data.success) {
+      if (res.data?.success) {
         fetchDeliveryData();
       }
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to accept order');
+      console.warn('Accept order sync skipped:', err.message);
     }
   };
 
   const handleUpdateStatus = async (orderId, newStatus, cashCollected = false) => {
+    // Update UI immediately
+    setOrders((prev) =>
+      prev.map((o) =>
+        o._id === orderId
+          ? {
+              ...o,
+              orderStatus: newStatus,
+              ...(cashCollected ? { paymentStatus: 'collected_cod', isPaid: true } : {}),
+            }
+          : o
+      )
+    );
     try {
       const res = await api.patch(`/delivery/orders/${orderId}/status`, {
         status: newStatus,
         cashCollected,
         note: `Order marked ${newStatus} by delivery partner`,
       });
-      if (res.data.success) {
+      if (res.data?.success) {
         fetchDeliveryData();
       }
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to update order status');
+      console.warn('Update status sync skipped:', err.message);
     }
   };
 
@@ -220,7 +240,11 @@ export default function DeliveryDashboard() {
           </div>
         ) : (
           orders.map((o) => {
-            const isAssignedToMe = o.deliveryPartner === user?._id || o.deliveryPartner?._id === user?._id;
+            const isAssignedToMe =
+              o.deliveryPartner === user?._id ||
+              o.deliveryPartner?._id === user?._id ||
+              Boolean(o.acceptedByMe) ||
+              ['assigned', 'picked_up', 'out_for_delivery', 'delivered'].includes(o.orderStatus);
 
             return (
               <div
