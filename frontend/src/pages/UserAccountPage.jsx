@@ -36,6 +36,16 @@ export default function UserAccountPage() {
   // Rating modal state
   const [ratingTarget, setRatingTarget] = useState(null);
 
+  // Add Address form state
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [addrLabel, setAddrLabel] = useState('Home');
+  const [addrHouseNo, setAddrHouseNo] = useState('');
+  const [addrStreet, setAddrStreet] = useState('');
+  const [addrLocality, setAddrLocality] = useState('');
+  const [addrLandmark, setAddrLandmark] = useState('');
+  const [addrPincode, setAddrPincode] = useState('636001');
+  const [addrSaving, setAddrSaving] = useState(false);
+
   useEffect(() => {
     if (user) {
       fetchOrders();
@@ -82,6 +92,41 @@ export default function UserAccountPage() {
       setAddresses(addresses.filter((a) => a._id !== id));
     } catch (e) {
       alert('Failed to delete address');
+    }
+  };
+
+  // Save a brand-new address
+  const handleAddAddress = async (e) => {
+    e.preventDefault();
+    if (!addrHouseNo || !addrStreet || !addrLocality || !addrPincode) {
+      alert('Please fill in all required fields');
+      return;
+    }
+    setAddrSaving(true);
+    try {
+      const res = await api.post('/addresses', {
+        label: addrLabel,
+        houseNo: addrHouseNo,
+        street: addrStreet,
+        locality: addrLocality,
+        landmark: addrLandmark,
+        pincode: addrPincode,
+      });
+      if (res.data.success) {
+        setAddresses((prev) => [...prev, res.data.data]);
+        // Reset form
+        setAddrHouseNo('');
+        setAddrStreet('');
+        setAddrLocality('');
+        setAddrLandmark('');
+        setAddrPincode('636001');
+        setAddrLabel('Home');
+        setShowAddForm(false);
+      }
+    } catch (e) {
+      alert('Failed to save address');
+    } finally {
+      setAddrSaving(false);
     }
   };
 
@@ -261,36 +306,161 @@ export default function UserAccountPage() {
       {/* Addresses Tab Content */}
       {activeTab === 'addresses' && (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {addresses.map((addr) => (
-              <div
-                key={addr._id}
-                className="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs space-y-2 relative"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-extrabold text-sm text-slate-900 flex items-center space-x-1.5">
-                    <MapPin className="w-4 h-4 text-brand-500" />
-                    <span>{addr.label}</span>
-                  </span>
-                  <button
-                    onClick={() => handleDeleteAddress(addr._id)}
-                    className="text-slate-400 hover:text-rose-600 p-1 cursor-pointer"
-                    title="Delete address"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-                <p className="text-xs text-slate-600">
-                  {addr.houseNo}, {addr.street}
-                </p>
-                <p className="text-xs font-semibold text-slate-800">
-                  {addr.locality}, Salem - {addr.pincode}
-                </p>
-              </div>
-            ))}
+          {/* Header: title + Add button */}
+          <div className="flex items-center justify-between">
+            <h2 className="font-extrabold text-slate-800 text-sm">Saved Addresses</h2>
+            <button
+              onClick={() => setShowAddForm((v) => !v)}
+              className="flex items-center space-x-1.5 bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold px-4 py-2 rounded-xl shadow cursor-pointer transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{showAddForm ? 'Cancel' : 'Add New Address'}</span>
+            </button>
           </div>
+
+          {/* Add New Address Form */}
+          {showAddForm && (
+            <form
+              onSubmit={handleAddAddress}
+              className="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs space-y-3"
+            >
+              <h3 className="font-extrabold text-slate-800 text-sm mb-1">New Address</h3>
+
+              {/* Label */}
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Label</label>
+                <select
+                  value={addrLabel}
+                  onChange={(e) => setAddrLabel(e.target.value)}
+                  className="w-full text-xs p-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:border-brand-500"
+                >
+                  <option value="Home">🏠 Home</option>
+                  <option value="Work">🏢 Work</option>
+                  <option value="Other">📍 Other</option>
+                </select>
+              </div>
+
+              {/* House No + Street */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">House / Flat No *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. 12A"
+                    value={addrHouseNo}
+                    onChange={(e) => setAddrHouseNo(e.target.value)}
+                    className="w-full text-xs p-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:border-brand-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Street / Area *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Anna Nagar"
+                    value={addrStreet}
+                    onChange={(e) => setAddrStreet(e.target.value)}
+                    className="w-full text-xs p-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:border-brand-500"
+                  />
+                </div>
+              </div>
+
+              {/* Locality + Pincode */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Locality *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Fairlands"
+                    value={addrLocality}
+                    onChange={(e) => setAddrLocality(e.target.value)}
+                    className="w-full text-xs p-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:border-brand-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Pincode *</label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={6}
+                    placeholder="636001"
+                    value={addrPincode}
+                    onChange={(e) => setAddrPincode(e.target.value)}
+                    className="w-full text-xs p-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:border-brand-500"
+                  />
+                </div>
+              </div>
+
+              {/* Landmark (optional) */}
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Landmark (optional)</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Near Bus Stand"
+                  value={addrLandmark}
+                  onChange={(e) => setAddrLandmark(e.target.value)}
+                  className="w-full text-xs p-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:border-brand-500"
+                />
+              </div>
+
+              {/* City is always Salem */}
+              <p className="text-[11px] text-slate-400">City: Salem, Tamil Nadu</p>
+
+              <button
+                type="submit"
+                disabled={addrSaving}
+                className="bg-brand-600 hover:bg-brand-700 disabled:opacity-60 text-white font-extrabold text-xs uppercase px-6 py-2.5 rounded-xl shadow cursor-pointer"
+              >
+                {addrSaving ? 'Saving...' : 'Save Address'}
+              </button>
+            </form>
+          )}
+
+          {/* Existing Addresses Grid */}
+          {addresses.length === 0 && !showAddForm ? (
+            <div className="bg-white rounded-3xl p-10 text-center border border-slate-200/80 space-y-2">
+              <MapPin className="w-10 h-10 text-slate-300 mx-auto" />
+              <p className="font-bold text-slate-700 text-sm">No saved addresses yet</p>
+              <p className="text-xs text-slate-400">Add your first address to speed up checkout!</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {addresses.map((addr) => (
+                <div
+                  key={addr._id}
+                  className="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs space-y-2 relative"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-extrabold text-sm text-slate-900 flex items-center space-x-1.5">
+                      <MapPin className="w-4 h-4 text-brand-500" />
+                      <span>{addr.label}</span>
+                    </span>
+                    <button
+                      onClick={() => handleDeleteAddress(addr._id)}
+                      className="text-slate-400 hover:text-rose-600 p-1 cursor-pointer"
+                      title="Delete address"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <p className="text-xs text-slate-600">
+                    {addr.houseNo}, {addr.street}
+                  </p>
+                  <p className="text-xs font-semibold text-slate-800">
+                    {addr.locality}, Salem - {addr.pincode}
+                  </p>
+                  {addr.landmark && (
+                    <p className="text-[11px] text-slate-400">Near: {addr.landmark}</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
+
 
       {/* Profile Settings Tab Content */}
       {activeTab === 'profile' && (

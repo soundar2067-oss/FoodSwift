@@ -9,10 +9,11 @@ export default function FloatingCartBar() {
   const location = useLocation();
 
   // Don't show on checkout, order tracking, admin or login pages
-  const hiddenPaths = ['/checkout', '/cart', '/login', '/register', '/admin', '/partner', '/delivery'];
+  const hiddenPaths = ['/checkout', '/login', '/register', '/admin', '/partner', '/delivery'];
   const isHidden = hiddenPaths.some((p) => location.pathname.startsWith(p));
 
-  if (itemCount === 0 || cartDrawerOpen || isHidden) return null;
+  // On the /cart page itself, still hide the bar (they're already on the cart)
+  if (itemCount === 0 || cartDrawerOpen || isHidden || location.pathname === '/cart') return null;
 
   const total = cart.subtotal || cart.finalTotal || 0;
 

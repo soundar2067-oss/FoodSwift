@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import { useAuth } from './AuthContext';
 
@@ -6,6 +7,7 @@ const CartContext = createContext();
 
 export const CartProvider = ({ children }) => {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [cart, setCart] = useState({
     items: [],
     restaurant: null,
@@ -41,36 +43,110 @@ export const CartProvider = ({ children }) => {
     }
   }, [user]);
 
-  // Persist guest cart
+  // Persist cart to localStorage whenever it changes
   useEffect(() => {
-    if (!user) {
+    try {
       localStorage.setItem('foodswift_guest_cart', JSON.stringify(cart));
-    }
-  }, [cart, user]);
+    } catch (e) {}
+  }, [cart]);
 
   const fetchServerCart = async () => {
     try {
       setLoading(true);
       const res = await api.get('/cart');
-      if (res.data.success && res.data.data) {
+      if (res.data?.success && res.data?.data && res.data.data.items?.length > 0) {
         setCart(res.data.data);
       }
     } catch (e) {
-      console.error('Failed to fetch cart:', e);
+      console.warn('Failed to fetch server cart, using local:', e.message);
     } finally {
       setLoading(false);
     }
   };
 
   const addItem = async ({ foodItem, quantity = 1, portionSize = 'Standard', addOns = [], forceClear = false }) => {
-    // 1. Try server sync if user is logged in
-    let serverSuccess = false;
+    const currentRestId = cart.restaurant?._id || (typeof cart.restaurant === 'string' ? cart.restaurant : null);
+    const targetRestId = foodItem.restaurant?._id || (typeof foodItem.restaurant === 'string' ? foodItem.restaurant : null);
+
+    if (
+      cart.items?.length > 0 &&
+      currentRestId &&
+      targetRestId &&
+      currentRestId.toString() !== targetRestId.toString() &&
+      !forceClear
+    ) {
+      setConflictModal({
+        isOpen: true,
+        pendingItem: { foodItem, quantity, portionSize, addOns },
+        currentRestaurantName: cart.restaurant?.name || 'another restaurant',
+      });
+      return { conflict: true };
+    }
+
+    const unitPrice = Number(foodItem.discountPrice || foodItem.price || 0);
+    const addOnsTotal = (addOns || []).reduce((acc, a) => acc + (Number(a.price) || 0), 0);
+    const itemPrice = unitPrice + addOnsTotal;
+
+    let newItems = forceClear ? [] : [...(cart.items || [])];
+    const existingIdx = newItems.findIndex(
+      (i) => (i.foodItem?._id || i.foodItem) === foodItem._id && i.portionSize === portionSize
+    );
+
+    if (existingIdx > -1) {
+      newItems[existingIdx].quantity += Number(quantity);
+      const effectivePrice = Number(newItems[existingIdx].price) || itemPrice;
+      newItems[existingIdx].itemTotal = effectivePrice * newItems[existingIdx].quantity;
+    } else {
+      newItems.push({
+        _id: 'item_' + Date.now(),
+        foodItem: foodItem._id,
+        name: foodItem.name,
+        price: itemPrice,
+        quantity: Number(quantity),
+        imageUrl: foodItem.imageUrl,
+        isVeg: foodItem.isVeg,
+        portionSize,
+        addOns,
+        itemTotal: itemPrice * Number(quantity),
+      });
+    }
+
+    const subtotal = newItems.reduce((acc, i) => acc + (Number(i.itemTotal) || (Number(i.price) || 0) * (i.quantity || 1)), 0);
+    const deliveryFee = subtotal > 500 ? 0 : 35;
+    const platformFee = 5;
+    const tax = Math.round(subtotal * 0.05);
+    const finalTotal = subtotal + deliveryFee + platformFee + tax;
+
+    const updatedCart = {
+      items: newItems,
+      restaurant: foodItem.restaurant || cart.restaurant,
+      subtotal,
+      deliveryFee,
+      tax,
+      platformFee,
+      discount: 0,
+      tip: 0,
+      finalTotal,
+      coupon: null,
+    };
+
+    setCart(updatedCart);
+    try {
+      localStorage.setItem('foodswift_guest_cart', JSON.stringify(updatedCart));
+    } catch (e) {}
+
+    // Try server sync if user is logged in
     if (user) {
       try {
         setLoading(true);
         const res = await api.post('/cart/items', {
           foodItemId: foodItem._id,
-          quantity,
+          name: foodItem.name,
+          price: itemPrice,
+          imageUrl: foodItem.imageUrl,
+          isVeg: foodItem.isVeg,
+          restaurant: foodItem.restaurant || cart.restaurant,
+          quantity: Number(quantity),
           portionSize,
           addOns,
           forceClear,
@@ -78,13 +154,12 @@ export const CartProvider = ({ children }) => {
 
         if (res.data?.success && res.data?.data) {
           setCart(res.data.data);
-          setCartDrawerOpen(true);
-          serverSuccess = true;
-          return { success: true };
+          try {
+            localStorage.setItem('foodswift_guest_cart', JSON.stringify(res.data.data));
+          } catch (e) {}
         }
       } catch (err) {
         if (err.response && err.response.status === 409 && err.response.data.conflict) {
-          // Restaurant conflict modal
           setConflictModal({
             isOpen: true,
             pendingItem: { foodItem, quantity, portionSize, addOns },
@@ -92,83 +167,14 @@ export const CartProvider = ({ children }) => {
           });
           return { conflict: true };
         }
-        console.warn('Backend cart sync unavailable; falling back to local cart:', err.message);
+        console.warn('Backend cart sync skipped; local cart used:', err.message);
       } finally {
         setLoading(false);
       }
     }
 
-    // 2. Local cart fallback (for guests or when server is unavailable)
-    if (!serverSuccess) {
-      const currentRestId = cart.restaurant?._id || (typeof cart.restaurant === 'string' ? cart.restaurant : null);
-      const targetRestId = foodItem.restaurant?._id || (typeof foodItem.restaurant === 'string' ? foodItem.restaurant : null);
-
-      if (
-        cart.items?.length > 0 &&
-        currentRestId &&
-        targetRestId &&
-        currentRestId.toString() !== targetRestId.toString() &&
-        !forceClear
-      ) {
-        setConflictModal({
-          isOpen: true,
-          pendingItem: { foodItem, quantity, portionSize, addOns },
-          currentRestaurantName: cart.restaurant?.name || 'another restaurant',
-        });
-        return { conflict: true };
-      }
-
-      let newItems = forceClear ? [] : [...(cart.items || [])];
-      const existingIdx = newItems.findIndex(
-        (i) => (i.foodItem?._id || i.foodItem) === foodItem._id && i.portionSize === portionSize
-      );
-
-      const unitPrice = foodItem.discountPrice || foodItem.price || 0;
-      const addOnsTotal = (addOns || []).reduce((acc, a) => acc + (a.price || 0), 0);
-      const itemPrice = unitPrice + addOnsTotal;
-
-      if (existingIdx > -1) {
-        newItems[existingIdx].quantity += quantity;
-        newItems[existingIdx].itemTotal = newItems[existingIdx].price * newItems[existingIdx].quantity;
-      } else {
-        newItems.push({
-          _id: 'guest_item_' + Date.now(),
-          foodItem: foodItem._id,
-          name: foodItem.name,
-          price: itemPrice,
-          quantity,
-          imageUrl: foodItem.imageUrl,
-          isVeg: foodItem.isVeg,
-          portionSize,
-          addOns,
-          itemTotal: itemPrice * quantity,
-        });
-      }
-
-      const subtotal = newItems.reduce((acc, i) => acc + (i.itemTotal || i.price * i.quantity), 0);
-      const deliveryFee = 35;
-      const tax = Math.round(subtotal * 0.05);
-      const platformFee = 5;
-      const finalTotal = subtotal + deliveryFee + tax + platformFee;
-
-      const updatedCart = {
-        items: newItems,
-        restaurant: foodItem.restaurant || cart.restaurant,
-        subtotal,
-        deliveryFee,
-        tax,
-        platformFee,
-        discount: 0,
-        tip: 0,
-        finalTotal,
-        coupon: null,
-      };
-
-      setCart(updatedCart);
-      localStorage.setItem('foodswift_guest_cart', JSON.stringify(updatedCart));
-      setCartDrawerOpen(true);
-      return { success: true };
-    }
+    navigate('/cart');
+    return { success: true };
   };
 
   const updateQuantity = async (itemId, newQty) => {
@@ -178,8 +184,9 @@ export const CartProvider = ({ children }) => {
       if (newQty <= 0) {
         newItems.splice(idx, 1);
       } else {
+        const itemPrice = Number(newItems[idx].price) || 0;
         newItems[idx].quantity = newQty;
-        newItems[idx].itemTotal = newItems[idx].price * newQty;
+        newItems[idx].itemTotal = itemPrice * newQty;
       }
     }
 
@@ -188,25 +195,36 @@ export const CartProvider = ({ children }) => {
       return;
     }
 
-    const subtotal = newItems.reduce((acc, i) => acc + (i.itemTotal || i.price * i.quantity), 0);
+    const subtotal = newItems.reduce((acc, i) => acc + (Number(i.itemTotal) || (Number(i.price) || 0) * (i.quantity || 1)), 0);
+    const deliveryFee = subtotal > 500 ? 0 : 35;
+    const platformFee = 5;
     const tax = Math.round(subtotal * 0.05);
-    const finalTotal = Math.max(0, subtotal + (cart.deliveryFee || 35) + tax + (cart.platformFee || 5) - (cart.discount || 0));
+    const discount = Number(cart.discount) || 0;
+    const tip = Number(cart.tip) || 0;
+    const finalTotal = Math.max(0, subtotal + deliveryFee + platformFee + tax - discount + tip);
 
     const updated = {
       ...cart,
       items: newItems,
       subtotal,
+      deliveryFee,
       tax,
+      platformFee,
       finalTotal,
     };
     setCart(updated);
-    localStorage.setItem('foodswift_guest_cart', JSON.stringify(updated));
+    try {
+      localStorage.setItem('foodswift_guest_cart', JSON.stringify(updated));
+    } catch (e) {}
 
     if (user) {
       try {
         const res = await api.patch(`/cart/items/${itemId}`, { quantity: newQty });
         if (res.data?.success && res.data?.data) {
           setCart(res.data.data);
+          try {
+            localStorage.setItem('foodswift_guest_cart', JSON.stringify(res.data.data));
+          } catch (e) {}
         }
       } catch (e) {
         console.warn('Backend update quantity sync skipped:', e.message);

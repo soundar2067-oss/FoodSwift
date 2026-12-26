@@ -1,15 +1,14 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Lock, Mail, User, Phone, Sparkles, UtensilsCrossed, ShieldCheck, Bike, ArrowRight, Shield, ChevronDown, Eye, EyeOff } from 'lucide-react';
+import { Lock, Mail, User, Phone, UtensilsCrossed, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export default function LoginPage({ initialMode = 'login' }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, login, register, demoLogin } = useAuth();
+  const { user, login, register } = useAuth();
 
   const searchParams = new URLSearchParams(location.search);
-  const isDirectCreator = searchParams.get('admin') === 'true' || searchParams.get('creator') === 'true';
   // Where to go after login (support ?next= param from CustomerRoute redirect)
   const nextPath = searchParams.get('next') || '/';
 
@@ -22,7 +21,6 @@ export default function LoginPage({ initialMode = 'login' }) {
   const [dietaryPreference, setDietaryPreference] = useState('any');
   const [errorMsg, setErrorMsg] = useState('');
   const [loading, setLoading] = useState(false);
-  const [showCreatorLogin, setShowCreatorLogin] = useState(isDirectCreator);
 
   // If already logged in, redirect based on role
   React.useEffect(() => {
@@ -56,19 +54,6 @@ export default function LoginPage({ initialMode = 'login' }) {
       handleRoleRedirect(loggedUser);
     } catch (err) {
       setErrorMsg(err.response?.data?.message || 'Authentication failed. Please verify credentials.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDemoClick = async (role) => {
-    setErrorMsg('');
-    setLoading(true);
-    try {
-      const loggedUser = await demoLogin(role);
-      handleRoleRedirect(loggedUser);
-    } catch (err) {
-      setErrorMsg(err.response?.data?.message || 'Demo login failed');
     } finally {
       setLoading(false);
     }
@@ -232,87 +217,6 @@ export default function LoginPage({ initialMode = 'login' }) {
             <ArrowRight className="w-4 h-4" />
           </button>
         </form>
-
-        {/* Website Creator / Admin Quick Access */}
-        <div className="pt-2 border-t border-slate-100 text-center">
-          <button
-            type="button"
-            onClick={() => setShowCreatorLogin(!showCreatorLogin)}
-            className="text-[11px] font-semibold text-slate-400 hover:text-purple-600 transition-colors inline-flex items-center space-x-1 cursor-pointer"
-          >
-            <Shield className="w-3.5 h-3.5 text-purple-500" />
-            <span>Admin & Delivery Rider Instant Portals</span>
-            <ChevronDown className={`w-3 h-3 transition-transform duration-200 ${showCreatorLogin ? 'rotate-180' : ''}`} />
-          </button>
-
-          {showCreatorLogin && (
-            <div className="mt-2.5 p-3.5 bg-gradient-to-r from-purple-50 to-indigo-50/60 rounded-2xl border border-purple-200 text-left space-y-2.5 animate-in fade-in duration-150">
-              <div className="flex items-center justify-between text-xs font-bold text-purple-950">
-                <span className="flex items-center space-x-1.5">
-                  <Shield className="w-3.5 h-3.5 text-purple-600" />
-                  <span>Staff & Platform Access</span>
-                </span>
-                <span className="text-[9px] font-bold uppercase tracking-wider bg-purple-200 text-purple-800 px-1.5 py-0.5 rounded">
-                  1-Click Entry
-                </span>
-              </div>
-
-              {/* Admin Button */}
-              <button
-                type="button"
-                onClick={() => handleDemoClick('admin')}
-                className="w-full py-2.5 px-3 bg-white hover:bg-purple-100/70 border border-purple-200 rounded-xl text-xs font-bold text-purple-950 transition-colors cursor-pointer flex items-center justify-between shadow-2xs"
-              >
-                <div className="flex items-center space-x-2">
-                  <span className="text-base">🛡️</span>
-                  <div>
-                    <div className="font-extrabold text-slate-900">Admin Governance Portal</div>
-                    <span className="text-[10px] text-purple-600 font-mono font-normal">admin@foodswift.com</span>
-                  </div>
-                </div>
-                <span className="text-[10px] font-bold uppercase tracking-wider bg-purple-600 text-white px-2 py-0.5 rounded-lg">
-                  Admin →
-                </span>
-              </button>
-
-              {/* Delivery Rider Button */}
-              <button
-                type="button"
-                onClick={() => handleDemoClick('delivery')}
-                className="w-full py-2.5 px-3 bg-white hover:bg-emerald-50 border border-emerald-200 rounded-xl text-xs font-bold text-emerald-950 transition-colors cursor-pointer flex items-center justify-between shadow-2xs"
-              >
-                <div className="flex items-center space-x-2">
-                  <span className="text-base">🛵</span>
-                  <div>
-                    <div className="font-extrabold text-slate-900">Delivery Rider Fleet</div>
-                    <span className="text-[10px] text-emerald-600 font-mono font-normal">delivery@foodswift.com</span>
-                  </div>
-                </div>
-                <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-600 text-white px-2 py-0.5 rounded-lg">
-                  Rider →
-                </span>
-              </button>
-
-              {/* Restaurant Partner Button */}
-              <button
-                type="button"
-                onClick={() => handleDemoClick('restaurant')}
-                className="w-full py-2.5 px-3 bg-white hover:bg-orange-50 border border-orange-200 rounded-xl text-xs font-bold text-orange-950 transition-colors cursor-pointer flex items-center justify-between shadow-2xs"
-              >
-                <div className="flex items-center space-x-2">
-                  <span className="text-base">👨‍🍳</span>
-                  <div>
-                    <div className="font-extrabold text-slate-900">Restaurant Kitchen Portal</div>
-                    <span className="text-[10px] text-brand-600 font-mono font-normal">partner@foodswift.com</span>
-                  </div>
-                </div>
-                <span className="text-[10px] font-bold uppercase tracking-wider bg-brand-600 text-white px-2 py-0.5 rounded-lg">
-                  Kitchen →
-                </span>
-              </button>
-            </div>
-          )}
-        </div>
 
         <div className="text-center text-[11px] text-slate-400">
           <span>By signing in, you agree to FoodSwift's Terms of Service & Privacy Policy in Salem.</span>

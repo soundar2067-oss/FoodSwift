@@ -104,9 +104,9 @@ export default function Navbar() {
               <span>Offers</span>
             </Link>
 
-            {/* Cart Button */}
-            <button
-              onClick={() => setCartDrawerOpen(true)}
+            {/* Cart Button — navigates to the full Cart page */}
+            <Link
+              to="/cart"
               className="relative flex items-center space-x-2 bg-gradient-to-r from-brand-500 to-brand-600 hover:from-brand-600 hover:to-brand-700 text-white px-4 py-2 rounded-full font-semibold text-sm shadow-sm hover:shadow-md hover:shadow-brand-500/20 transition-all cursor-pointer"
             >
               <ShoppingBag className="w-4 h-4" />
@@ -116,7 +116,7 @@ export default function Navbar() {
                   {itemCount}
                 </span>
               )}
-            </button>
+            </Link>
 
             {/* User Profile / Auth Button */}
             {user ? (

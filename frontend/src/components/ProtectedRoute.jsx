@@ -17,11 +17,11 @@ export function CustomerRoute({ children }) {
   return children;
 }
 
-// Only allows specific roles
-export function RoleRoute({ children, allowedRoles }) {
+// Only allows specific roles; redirects unauthenticated visitors to that portal's own login page
+export function RoleRoute({ children, allowedRoles, loginPath = '/login' }) {
   const { user, loading } = useAuth();
   if (loading) return null;
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return <Navigate to={loginPath} replace />;
   if (!allowedRoles.includes(user.role)) return <Navigate to="/" replace />;
   return children;
 }

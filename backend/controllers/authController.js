@@ -36,8 +36,9 @@ exports.register = async (req, res, next) => {
       });
     }
 
-    // Default registration role is customer unless specific role chosen
-    const userRole = ['customer', 'restaurant', 'delivery'].includes(role) ? role : 'customer';
+    // Public registration is strictly for customers only.
+    // Admin, delivery, and restaurant accounts cannot be self-registered.
+    const userRole = 'customer';
 
     const user = await User.create({
       name,
@@ -57,7 +58,7 @@ exports.register = async (req, res, next) => {
 // Login user
 exports.login = async (req, res, next) => {
   try {
-    const { email, password } = req.body;
+    const { email, password, expectedRole } = req.body;
 
     if (!email || !password) {
       return res.status(400).json({
@@ -86,6 +87,14 @@ exports.login = async (req, res, next) => {
       return res.status(403).json({
         success: false,
         message: 'Account suspended. Please contact administrator.',
+      });
+    }
+
+    // If logging in through a dedicated portal, make sure the account role matches
+    if (expectedRole && user.role !== expectedRole) {
+      return res.status(403).json({
+        success: false,
+        message: `Access denied. This login is restricted to ${expectedRole} accounts only.`,
       });
     }
 
