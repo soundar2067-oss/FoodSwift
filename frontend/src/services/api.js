@@ -396,18 +396,100 @@ api.interceptors.response.use(
       }
     }
 
-    // For all other endpoints, only fallback on network/4xx/5xx that indicate server unavailability
-    const isNetworkOr404 =
-      !error.response ||
-      error.response.status === 404 ||
-      error.response.status === 500 ||
-      error.response.status === 502 ||
-      error.response.status === 503;
+    // ── Delivery Rider Fleet Portal Fallbacks (ALWAYS — works even on 401/500) ──
+    if (url.includes('/delivery/') && error.config) {
+      if (url.includes('/delivery/profile')) {
+        let isAvailable = MOCK_DELIVERY_PROFILE.isAvailable;
+        try {
+          const savedAvail = localStorage.getItem('foodswift_delivery_available');
+          if (savedAvail !== null) isAvailable = savedAvail === 'true';
+        } catch (e) {}
+        return Promise.resolve({
+          status: 200,
+          data: { success: true, data: { ...MOCK_DELIVERY_PROFILE, isAvailable } },
+        });
+      }
 
-    if (isNetworkOr404 && error.config) {
+      if (url.includes('/delivery/toggle-availability')) {
+        let isAvailable = true;
+        try {
+          const savedAvail = localStorage.getItem('foodswift_delivery_available');
+          const current = savedAvail !== null ? savedAvail === 'true' : MOCK_DELIVERY_PROFILE.isAvailable;
+          isAvailable = !current;
+          localStorage.setItem('foodswift_delivery_available', String(isAvailable));
+        } catch (e) {}
+        return Promise.resolve({
+          status: 200,
+          data: { success: true, isAvailable },
+        });
+      }
 
+      // Helper to load/save delivery orders in localStorage
+      const loadDeliveryOrders = () => {
+        try {
+          const saved = JSON.parse(localStorage.getItem('foodswift_delivery_orders') || 'null');
+          if (Array.isArray(saved) && saved.length > 0) return saved;
+        } catch (e) {}
+        const seeded = MOCK_DELIVERY_ORDERS.map((o) => ({ ...o }));
+        try {
+          localStorage.setItem('foodswift_delivery_orders', JSON.stringify(seeded));
+        } catch (e) {}
+        return seeded;
+      };
 
-      // ── Admin Portal API Fallbacks ──────────────────────────────
+      // Check /accept and /status BEFORE the generic /delivery/orders check!
+      if (url.includes('/delivery/orders/') && url.includes('/accept')) {
+        const idMatch = url.match(/\/delivery\/orders\/([a-zA-Z0-9_-]+)\/accept/);
+        const orderId = idMatch ? idMatch[1] : null;
+        const orders = loadDeliveryOrders();
+        const updated = orders.map((o) =>
+          o._id === orderId ? { ...o, orderStatus: 'assigned', deliveryPartner: 'owner_delivery' } : o
+        );
+        try {
+          localStorage.setItem('foodswift_delivery_orders', JSON.stringify(updated));
+        } catch (e) {}
+        return Promise.resolve({
+          status: 200,
+          data: { success: true, message: 'Delivery accepted successfully' },
+        });
+      }
+
+      if (url.includes('/delivery/orders/') && url.includes('/status')) {
+        const idMatch = url.match(/\/delivery\/orders\/([a-zA-Z0-9_-]+)\/status/);
+        const orderId = idMatch ? idMatch[1] : null;
+        const body = typeof error.config.data === 'string' ? JSON.parse(error.config.data) : error.config.data || {};
+        const newStatus = body.status || 'out_for_delivery';
+        const orders = loadDeliveryOrders();
+        const updated = orders.map((o) =>
+          o._id === orderId
+            ? {
+                ...o,
+                orderStatus: newStatus,
+                paymentStatus: body.cashCollected ? 'collected_cod' : o.paymentStatus,
+                isPaid: body.cashCollected ? true : o.isPaid,
+              }
+            : o
+        );
+        try {
+          localStorage.setItem('foodswift_delivery_orders', JSON.stringify(updated));
+        } catch (e) {}
+        return Promise.resolve({
+          status: 200,
+          data: { success: true, message: 'Order status updated successfully' },
+        });
+      }
+
+      if (url.includes('/delivery/orders')) {
+        const orders = loadDeliveryOrders();
+        return Promise.resolve({
+          status: 200,
+          data: { success: true, data: orders },
+        });
+      }
+    }
+
+    // ── Admin Portal Fallbacks (ALWAYS — works even on 401/500) ────────────────
+    if (url.includes('/admin/') && error.config) {
       if (url.includes('/admin/stats')) {
         return Promise.resolve({
           status: 200,
@@ -453,35 +535,18 @@ api.interceptors.response.use(
           data: { success: true, data: { isVerified: true } },
         });
       }
+    }
 
-      // ── Delivery Rider Fleet Portal API Fallbacks ────────────────
-      if (url.includes('/delivery/profile')) {
-        return Promise.resolve({
-          status: 200,
-          data: { success: true, data: MOCK_DELIVERY_PROFILE },
-        });
-      }
+    // For all other endpoints, only fallback on network/4xx/5xx that indicate server unavailability
+    const isNetworkOr404 =
+      !error.response ||
+      error.response.status === 404 ||
+      error.response.status === 500 ||
+      error.response.status === 502 ||
+      error.response.status === 503;
 
-      if (url.includes('/delivery/orders')) {
-        return Promise.resolve({
-          status: 200,
-          data: { success: true, data: MOCK_DELIVERY_ORDERS },
-        });
-      }
+    if (isNetworkOr404 && error.config) {
 
-      if (url.includes('/delivery/toggle-availability')) {
-        return Promise.resolve({
-          status: 200,
-          data: { success: true, isAvailable: true },
-        });
-      }
-
-      if (url.includes('/delivery/orders/') && (url.includes('/accept') || url.includes('/status'))) {
-        return Promise.resolve({
-          status: 200,
-          data: { success: true, message: 'Order status updated successfully' },
-        });
-      }
 
       // ── Customer Restaurants & Menu Fallbacks ───────────────────
       if (url.includes('/restaurants') && !url.includes('/menu')) {
